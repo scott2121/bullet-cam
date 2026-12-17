@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f12">
+  <title>Bullet Cam — みんなのスマホで回り込み動画</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/qrcode.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Home: create or join a room -->
+  <main id="home" class="screen page" hidden>
+    <div class="hero">
+      <div class="logo" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <h1>Bullet Cam</h1>
+      <p class="lead">友達のスマホを並べて、同時にパシャッ。<br>回り込むような立体動画が、その場でできます。</p>
+    </div>
+
+    <section class="card">
+      <h2>ルームを作る</h2>
+      <label class="field">
+        <span>あなたの名前（省略可）</span>
+        <input id="hostName" maxlength="20" placeholder="ホスト" autocomplete="nickname">
+      </label>
+      <label class="check">
+        <input type="checkbox" id="hostShoots" checked>
+        <span>このスマホでも撮影する</span>
+      </label>
+      <button id="createRoom" class="btn primary big">ルームを作成</button>
+    </section>
+
+    <section class="card">
+      <h2>参加する</h2>
+      <p class="note">ホストのスマホに表示されたQRコードをカメラで読み取るか、送られてきた招待リンクを開いてください。</p>
+    </section>
+
+    <section class="how">
+      <h2>使い方</h2>
+      <ol>
+        <li>ホストがルームを作り、QRコードをみんなに見せる</li>
+        <li>参加者はQRを読み取って「参加する」をタップ</li>
+        <li>被写体から約2mの位置に、左から番号順で並ぶ（間隔20〜40cm）</li>
+        <li>全員が画面中央の十字を被写体に合わせる</li>
+        <li>ホストが撮影ボタン → 3秒後に全員のスマホが同時に撮影</li>
+      </ol>
+      <p class="note">インストール・会員登録は不要です。写真はスマホ同士で直接やり取りし、どこにもアップロードしません。写真と動画はホストのページを閉じると消えます（保存した動画は残ります）。</p>
+    </section>
+  </main>
+
+  <!-- Join: name + permission gesture -->
+  <main id="join" class="screen page" hidden>
+    <div class="hero small">
+      <h1>Bullet Cam</h1>
+      <p class="lead">ルーム <b id="joinCode"></b> に参加します</p>
+    </div>
+    <section class="card">
+      <label class="field">
+        <span>あなたの名前（省略可）</span>
+        <input id="guestName" maxlength="20" placeholder="カメラ" autocomplete="nickname">
+      </label>
+      <button id="joinRoom" class="btn primary big">参加してカメラを起動</button>
+      <p class="note">カメラと、傾きセンサー（水平の目安に使います）の許可を求められたら「許可」を選んでください。</p>
+    </section>
+    <p id="joinError" class="error" hidden></p>
+  </main>
+
+  <!-- Room: camera + controls -->
+  <main id="room" class="screen" hidden>
+    <div class="cam" id="cam">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="crosshair" aria-hidden="true"><i></i><i></i></div>
+      <div class="level" id="level" hidden><div class="level-line" id="levelLine"></div><span id="levelText"></span></div>
+      <div class="slot" id="slotBadge" hidden></div>
+      <button class="btn small level-btn" id="levelBtn" hidden>水平ガイドをオン</button>
+      <div class="orient-warn" id="orientWarn" hidden>スマホを縦向きに持ってください</div>
+      <div class="countdown" id="countdown" hidden></div>
+      <div class="flash" id="flash"></div>
+      <div class="cam-msg" id="camMsg" hidden>
+        <p id="camMsgText"></p>
+        <button id="startCam" class="btn primary">カメラを起動</button>
+      </div>
+    </div>
+
+    <header class="topbar">
+      <div class="room-id">ルーム <b id="roomCodeLabel"></b></div>
+      <div class="chips">
+        <span class="chip" id="peopleChip">0人</span>
+        <span class="chip" id="syncChip" title="ホストのスマホとの時刻同期の誤差">同期中…</span>
+        <span class="chip dot" id="connChip" title="接続状態"></span>
+      </div>
+    </header>
+
+    <div class="guest-status" id="guestStatus"></div>
+    <button class="btn primary reopen" id="reopenResult" hidden>できた動画を見る</button>
+
+    <section class="panel" id="hostPanel" hidden>
+      <button class="panel-handle" id="panelToggle" aria-expanded="true"><span></span>ホストメニュー</button>
+      <div class="panel-body" id="panelBody">
+
+        <div class="block invite">
+          <img id="qr" alt="参加用QRコード" width="148" height="148">
+          <div class="invite-text">
+            <p class="strong">QRコードを読み取って参加</p>
+            <p class="url" id="joinUrl"></p>
+            <div class="row">
+              <button class="btn small" id="shareLink">リンクを共有</button>
+              <button class="btn small" id="copyLink">コピー</button>
+            </div>
+            <p class="warn" id="httpWarn" hidden>このページは http:// で開かれているため、スマホのカメラが使えません。https:// のURL（GitHub Pages など）で開いてください。</p>
+            <p class="note">写真の受け取りと動画づくりはこのスマホで行います。撮影が終わるまでこの画面を開いたままにしてください。</p>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="block-head">
+            <h3>並び順（被写体に向かって左から）</h3>
+          </div>
+          <ul class="people" id="people"></ul>
+          <label class="check small lock-row"><input type="checkbox" id="lockRoom"><span>参加の受付を締め切る（知らない人が入ってきたとき）</span></label>
+        </div>
+
+        <div class="block shoot">
+          <label class="inline">
+            <span>タイマー</span>
+            <select id="delay">
+              <option value="3000" selected>3秒</option>
+              <option value="5000">5秒</option>
+              <option value="10000">10秒</option>
+            </select>
+          </label>
+          <button class="btn shutter" id="shutter" disabled>全員で撮影</button>
+        </div>
+        <p class="hint" id="shutterHint"></p>
+
+        <div class="block" id="shotBlock" hidden>
+          <div class="block-head">
+            <h3>撮影結果</h3>
+            <span class="status" id="shotStatus"></span>
+          </div>
+          <ul class="received" id="received"></ul>
+
+          <div id="editor" hidden>
+            <div class="editor">
+              <div class="preview-wrap">
+                <canvas id="preview" width="270" height="480"></canvas>
+                <span class="preview-label" id="previewLabel">プレビュー</span>
+              </div>
+              <div class="settings">
+                <label class="field">
+                  <span>再生パターン</span>
+                  <select id="mode"></select>
+                </label>
+                <label class="field">
+                  <span>切り替え間隔 <b id="intervalVal">120ms</b></span>
+                  <input type="range" id="interval" min="50" max="300" step="10" value="120">
+                </label>
+                <label class="field">
+                  <span>動画の長さ <b id="durationVal">4秒</b></span>
+                  <input type="range" id="duration" min="3" max="6" step="0.5" value="4">
+                </label>
+                <label class="check" id="alignWrap">
+                  <input type="checkbox" id="align" checked>
+                  <span>自動で位置を補正</span>
+                </label>
+              </div>
+            </div>
+
+            <p class="hint">写真をタップすると位置を手動で微調整できます。◀ ▶ で順番を入れ替えます。</p>
+            <ol class="thumbs" id="thumbs"></ol>
+
+            <div class="adjust" id="adjust" hidden>
+              <div class="block-head">
+                <h3 id="adjustTitle">手動調整</h3>
+                <div class="row">
+                  <label class="check small"><input type="checkbox" id="onion" checked><span>重ねて表示</span></label>
+                  <button class="btn small" id="adjustReset">リセット</button>
+                  <button class="btn small" id="adjustClose">閉じる</button>
+                </div>
+              </div>
+              <label class="field"><span>左右</span><input type="range" id="adjDx" min="-0.15" max="0.15" step="0.002" value="0"></label>
+              <label class="field"><span>上下</span><input type="range" id="adjDy" min="-0.15" max="0.15" step="0.002" value="0"></label>
+              <label class="field"><span>拡大</span><input type="range" id="adjS" min="0.85" max="1.2" step="0.005" value="1"></label>
+              <label class="field"><span>回転</span><input type="range" id="adjR" min="-8" max="8" step="0.1" value="0"></label>
+            </div>
+
+            <button class="btn primary big" id="render">動画を作成</button>
+          </div>
+
+          <div class="video-out" id="videoOut" hidden>
+            <video id="hostVideo" playsinline muted loop autoplay controls></video>
+            <div class="row">
+              <a class="btn" id="hostDownload" download>保存</a>
+              <button class="btn" id="hostShare">共有</button>
+            </div>
+            <p class="note">動画は参加者全員のスマホにも届きます。</p>
+          </div>
+        </div>
+
+        <div class="block end-block">
+          <button class="btn small danger" id="endRoom">ルームを終了する</button>
+          <p class="hint">終了すると、参加者のスマホとの接続が切れ、このスマホの写真と動画も消えます（保存した動画は残ります）。</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="result" id="result" hidden>
+      <div class="result-card">
+        <h2>動画ができました</h2>
+        <video id="resultVideo" playsinline muted loop autoplay controls></video>
+        <div class="row">
+          <a class="btn primary" id="resultDownload" download>保存</a>
+          <button class="btn" id="resultShare">共有</button>
+          <button class="btn" id="resultClose">閉じる</button>
+        </div>
+        <p class="note">iPhoneは「共有」→「ビデオを保存」で写真アプリに保存できます。</p>
+      </div>
+    </div>
+
+    <div class="ended" id="ended" hidden>
+      <div class="result-card">
+        <h2 id="endedTitle">ルームが終了しました</h2>
+        <p id="endedText"></p>
+        <div class="row">
+          <button class="btn primary" id="retry" hidden>もう一度試す</button>
+          <a class="btn" href="./">トップへ</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

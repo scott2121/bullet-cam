@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bullet Cam ラボ — 1台のPCで複数スマホを再現</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; background: #0d0f12; color: #eef1f5; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; }
+    header { padding: 12px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #2c313a; }
+    header h1 { font-size: 18px; margin: 0; }
+    header p { margin: 0; color: #9aa3af; font-size: 13px; }
+    label { font-size: 14px; color: #9aa3af; }
+    select, button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #2c313a; background: #20242b; color: #eef1f5; }
+    button { background: #ffcc33; color: #1a1400; border: 0; font-weight: 700; cursor: pointer; }
+    .grid { display: flex; gap: 12px; padding: 12px; overflow-x: auto; align-items: flex-start; }
+    .phone { flex: none; display: grid; gap: 6px; }
+    .phone span { font-size: 12px; color: #9aa3af; }
+    iframe { border: 2px solid #2c313a; border-radius: 22px; background: #000; }
+    .host iframe { width: 420px; height: 860px; border-color: #ffcc33; }
+    .guest iframe { width: 240px; height: 500px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Bullet Cam ラボ</h1>
+    <label>台数
+      <select id="n">
+        <option>3</option><option selected>4</option><option>5</option><option>6</option>
+      </select>
+    </label>
+    <label>通信
+      <select id="net">
+        <option value="local" selected>このブラウザ内（オフライン）</option>
+        <option value="p2p">WebRTC（本番と同じ）</option>
+      </select>
+    </label>
+    <button id="start">新しいルームで開始</button>
+    <p>仮想カメラのスマホを並べて表示します。左端がホストです。本番の撮影はスマホでトップページを開いてください。</p>
+  </header>
+  <div class="grid" id="grid"></div>
+  <script type="module">
+    const grid = document.getElementById('grid');
+    let run = 0;
+    async function start() {
+      const me = ++run; // a newer start cancels this one
+      const n = Number(document.getElementById('n').value);
+      const net = document.getElementById('net').value === 'local' ? '&net=local' : '';
+      grid.innerHTML = '';
+      const add = (seat, src) => {
+        const wrap = document.createElement('div');
+        wrap.className = `phone ${seat === 0 ? 'host' : 'guest'}`;
+        const label = document.createElement('span');
+        label.textContent = seat === 0 ? 'ホスト（カメラ①）' : `参加者 ${seat}`;
+        const frame = document.createElement('iframe');
+        frame.allow = 'camera; fullscreen';
+        frame.src = src;
+        wrap.append(label, frame);
+        grid.append(wrap);
+        return frame;
+      };
+      // The host creates the room itself (it owns the room key); guests then use its invite link.
+      const host = add(0, `./?fake=1&seat=0&labhost=1${net}`);
+      let hash = '';
+      for (let i = 0; i < 100 && !/[#&]k=/.test(hash) && me === run; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        try {
+          hash = host.contentWindow.location.hash;
+        } catch {}
+      }
+      await new Promise((r) => setTimeout(r, 1000)); // let the host come online
+      if (me !== run) return;
+      for (let seat = 1; seat < n; seat++) {
+        if (me !== run) return;
+        add(seat, `./?fake=1&seat=${seat}&autojoin=1${net}${hash}`);
+        await new Promise((r) => setTimeout(r, 500)); // join in seat order = left-to-right order
+      }
+    }
+    document.getElementById('start').addEventListener('click', start);
+    if (!location.hash.includes('manual')) start();
+  </script>
+</body>
+</html>
